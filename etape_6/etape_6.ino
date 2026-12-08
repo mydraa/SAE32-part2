@@ -12,8 +12,8 @@ const uint8_t POSITION_TTL = 2;
 const uint8_t POSITION_SOURCE = 3;
 const uint8_t POSITION_SEQUENCE = 5;
 const uint8_t TAILLE_ENTETE = 6;
-const uint8_t TTL_INITIAL = 0;
-const uint8_t TTL_MAX = 7;
+const uint8_t TTL_MAX = 8;
+const uint8_t TTL_INITIAL = TTL_MAX;
 const uint8_t TAILLE_HISTORIQUE = 10;
 const int LIGNE_ENVOI = 111;
 const int LIGNE_RECEPTION = 171;
@@ -128,7 +128,7 @@ void recevoirMessage() {
   }
 
   uint8_t ttl = paquet[POSITION_TTL];
-  if (ttl > TTL_MAX) {
+  if (ttl == 0 || ttl > TTL_MAX) {
     Serial.printf("Ignore (TTL=%u)\n", (unsigned)ttl);
     return;
   }
@@ -141,14 +141,19 @@ void recevoirMessage() {
   afficherMessage(LIGNE_RECEPTION, paquet, taille);
 
   if (ADRESSE_NOEUD == ADRESSE_RELAIS && !wino.isBusy()) {
+    if (ttl == 1) {
+      Serial.println("TTL expire au relais");
+      return;
+    }
+
     const IdentifiantPaquet id = {source, paquet[POSITION_SEQUENCE]};
     if (isPacketRouted(id)) {
       Serial.println("Doublon ignore par le relais");
       return;
     }
 
-    // Le relais modifie uniquement le TTL de l'en-tête réseau.
-    paquet[POSITION_TTL] = ttl + 1;
+    // Consommer un saut sans modifier l'identifiant du paquet.
+    paquet[POSITION_TTL] = ttl - 1;
     wino.send(DIFFUSION_MAC, paquet, taille);
     relaisEnAttente = id;
     relaisEnCours = true;
