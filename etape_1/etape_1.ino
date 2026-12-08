@@ -39,10 +39,15 @@ void recevoirMessage() {
 }
 
 void setup() {
+  BSP_BOARD_INIT();
   Serial.begin(115200);
   wino.init();
   wino.set(NODE_SHORT_ADDRESS, ADRESSE_NOEUD);
   wino.set(NODE_PANID, PAN);
+  // Réglages communs aux deux cartes et au diagnostic RF95.
+  wino.set(NODE_FREQUENCY, 867700000);
+  wino.set(NODE_BANDWIDTH, 125000);
+  wino.set(NODE_SPREADING_FACTOR, 7);
   Serial.println("Taper e pour envoyer Bonjour.");
 }
 
