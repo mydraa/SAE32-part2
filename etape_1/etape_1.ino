@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <M5Stack.h>
 #include <SimpleWiNo.h>
 #include <string.h>
 
@@ -6,8 +7,44 @@ const uint16_t ADRESSE_NOEUD = 0x0001;  // Changer pour chaque carte.
 const uint16_t PAN = 0x0032;
 const uint16_t GROUPE = 0x1234;
 const uint8_t TAILLE_ENTETE = 2;
+const int LIGNE_ENVOI = 111;
+const int LIGNE_RECEPTION = 171;
 
 SimpleWiNo wino;
+
+void preparerEcran() {
+  M5.Lcd.fillScreen(BLACK);
+  M5.Lcd.setTextSize(2);
+  M5.Lcd.setTextColor(CYAN, BLACK);
+  M5.Lcd.setCursor(12, 12);
+  M5.Lcd.print("ETAPE 1 - MULTICAST");
+
+  M5.Lcd.setTextColor(WHITE, BLACK);
+  M5.Lcd.setCursor(12, 42);
+  M5.Lcd.printf("Noeud %04X  Groupe %04X", (unsigned)ADRESSE_NOEUD, (unsigned)GROUPE);
+  M5.Lcd.setCursor(12, 66);
+  M5.Lcd.print("Taper e sur le port serie");
+  M5.Lcd.setCursor(12, 91);
+  M5.Lcd.print("Envoi demande");
+  M5.Lcd.setCursor(12, LIGNE_ENVOI);
+  M5.Lcd.print("-");
+  M5.Lcd.setCursor(12, 151);
+  M5.Lcd.print("Dernier message recu");
+  M5.Lcd.setCursor(12, LIGNE_RECEPTION);
+  M5.Lcd.print("-");
+}
+
+void afficherMessage(int ligne, const uint8_t* message, uint8_t taille) {
+  // Le RF95 et l'ecran partagent le bus SPI.
+  wino.sleep();
+  M5.Lcd.fillRect(0, ligne, M5.Lcd.width(), 48, BLACK);
+  M5.Lcd.setCursor(12, ligne);
+  for (uint8_t i = 0; i < taille; i++) {
+    uint8_t octet = message[i];
+    M5.Lcd.write(octet >= 32 && octet <= 126 ? octet : '.');
+  }
+  wino.wake();
+}
 
 void envoyerBonjour() {
   const char texte[] = "Bonjour";
@@ -18,6 +55,7 @@ void envoyerBonjour() {
   wino.encodeUi16(GROUPE, paquet);
   memcpy(paquet + TAILLE_ENTETE, texte, tailleTexte);
   wino.send(0xFFFF, paquet, sizeof(paquet));
+  afficherMessage(LIGNE_ENVOI, paquet + TAILLE_ENTETE, tailleTexte);
 }
 
 void recevoirMessage() {
@@ -36,11 +74,15 @@ void recevoirMessage() {
   Serial.print("Recu : ");
   Serial.write(paquet + TAILLE_ENTETE, taille - TAILLE_ENTETE);
   Serial.println();
+  afficherMessage(LIGNE_RECEPTION, paquet + TAILLE_ENTETE, taille - TAILLE_ENTETE);
 }
 
 void setup() {
   BSP_BOARD_INIT();
   Serial.begin(115200);
+  M5.begin(true, false, false);  // Initialiser l'ecran sans carte SD.
+  M5.Power.begin();
+  preparerEcran();
   wino.init();
   wino.set(NODE_SHORT_ADDRESS, ADRESSE_NOEUD);
   wino.set(NODE_PANID, PAN);
