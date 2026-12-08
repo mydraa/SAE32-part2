@@ -4,10 +4,9 @@
 #include <string.h>
 
 const uint16_t ADRESSE_NOEUD = 0x0001;  // Changer pour chaque carte.
-const uint16_t ADRESSE_RELAIS = 0x0002; // Carte B dans la démonstration.
 const uint16_t DIFFUSION_MAC = 0xFFFF;
 const uint16_t PAN = 0x0032;
-const uint16_t GROUPE = 0x1234;
+const uint16_t MULTICAST = 0x1234;
 const uint8_t TAILLE_ENTETE = 2;
 const int LIGNE_ENVOI = 111;
 const int LIGNE_RECEPTION = 171;
@@ -23,9 +22,9 @@ void preparerEcran() {
 
   M5.Lcd.setTextColor(WHITE, BLACK);
   M5.Lcd.setCursor(12, 42);
-  M5.Lcd.printf("Noeud %04X  Groupe %04X", (unsigned)ADRESSE_NOEUD, (unsigned)GROUPE);
+  M5.Lcd.printf("Noeud %04X  Groupe %04X", (unsigned)ADRESSE_NOEUD, (unsigned)MULTICAST);
   M5.Lcd.setCursor(12, 66);
-  M5.Lcd.print(ADRESSE_NOEUD == ADRESSE_RELAIS ? "Relais actif" : "Taper e pour envoyer");
+  M5.Lcd.print("Taper e pour envoyer");
   M5.Lcd.setCursor(12, 91);
   M5.Lcd.print("Dernier envoi ou relais");
   M5.Lcd.setCursor(12, LIGNE_ENVOI);
@@ -54,7 +53,7 @@ void envoyerBonjour() {
   uint8_t paquet[TAILLE_ENTETE + tailleTexte];
 
   // Le groupe occupe les deux premiers octets. Le texte suit directement.
-  wino.encodeUi16(GROUPE, paquet);
+  wino.encodeUi16(MULTICAST, paquet);
   memcpy(paquet + TAILLE_ENTETE, texte, tailleTexte);
   wino.send(DIFFUSION_MAC, paquet, sizeof(paquet));
   afficherMessage(LIGNE_ENVOI, paquet + TAILLE_ENTETE, tailleTexte);
@@ -68,7 +67,7 @@ void recevoirMessage() {
   if (!wino.recv(&sourceMac, paquet, &taille) || taille < TAILLE_ENTETE) {
     return;
   }
-  if (wino.decodeUi16(paquet) != GROUPE) {
+  if (wino.decodeUi16(paquet) != MULTICAST) {
     return;
   }
 
@@ -78,12 +77,15 @@ void recevoirMessage() {
   Serial.println();
   afficherMessage(LIGNE_RECEPTION, paquet + TAILLE_ENTETE, taille - TAILLE_ENTETE);
 
-  if (ADRESSE_NOEUD == ADRESSE_RELAIS && !wino.isBusy()) {
-    // Transmettre les mêmes octets. SimpleWiNo crée la nouvelle trame MAC.
-    wino.send(DIFFUSION_MAC, paquet, taille);
-    Serial.println("Relais demande");
-    afficherMessage(LIGNE_ENVOI, paquet + TAILLE_ENTETE, taille - TAILLE_ENTETE);
+  // Tout nœud du groupe peut retransmettre le paquet.
+  if (wino.isBusy()) {
+    return;
   }
+
+  // Transmettre les mêmes octets. SimpleWiNo crée la nouvelle trame MAC.
+  wino.send(DIFFUSION_MAC, paquet, taille);
+  Serial.println("Relais demande");
+  afficherMessage(LIGNE_ENVOI, paquet + TAILLE_ENTETE, taille - TAILLE_ENTETE);
 }
 
 void setup() {
@@ -95,7 +97,7 @@ void setup() {
   wino.init();
   wino.set(NODE_SHORT_ADDRESS, ADRESSE_NOEUD);
   wino.set(NODE_PANID, PAN);
-  // Réglages communs aux deux cartes et au diagnostic RF95.
+  // Réglages communs à tous les nœuds et au diagnostic RF95.
   wino.set(NODE_FREQUENCY, 867700000);
   wino.set(NODE_BANDWIDTH, 125000);
   wino.set(NODE_SPREADING_FACTOR, 7);
