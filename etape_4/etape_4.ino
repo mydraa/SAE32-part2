@@ -4,16 +4,15 @@
 #include <string.h>
 
 const uint16_t ADRESSE_NOEUD = 0x0001;  // Changer pour chaque carte.
-const uint16_t ADRESSE_RELAIS = 0x0002; // Carte B dans la démonstration.
 const uint16_t DIFFUSION_MAC = 0xFFFF;
 const uint16_t PAN = 0x0032;
-const uint16_t GROUPE = 0x1234;
+const uint16_t MULTICAST = 0x1234;
 const uint8_t POSITION_TTL = 2;
 const uint8_t POSITION_SOURCE = 3;
 const uint8_t POSITION_SEQUENCE = 5;
 const uint8_t TAILLE_ENTETE = 6;
-const uint8_t TTL_INITIAL = 0;
-const uint8_t TTL_MAX = 7;
+const uint8_t TTL_MAX = 8;
+const uint8_t TTL_INITIAL = TTL_MAX;
 const int LIGNE_ENVOI = 111;
 const int LIGNE_RECEPTION = 171;
 
@@ -29,9 +28,9 @@ void preparerEcran() {
 
   M5.Lcd.setTextColor(WHITE, BLACK);
   M5.Lcd.setCursor(12, 42);
-  M5.Lcd.printf("Noeud %04X  Groupe %04X", (unsigned)ADRESSE_NOEUD, (unsigned)GROUPE);
+  M5.Lcd.printf("Noeud %04X  Groupe %04X", (unsigned)ADRESSE_NOEUD, (unsigned)MULTICAST);
   M5.Lcd.setCursor(12, 66);
-  M5.Lcd.print(ADRESSE_NOEUD == ADRESSE_RELAIS ? "Relais actif" : "Taper e pour envoyer");
+  M5.Lcd.print("Taper e pour envoyer");
   M5.Lcd.setCursor(12, 91);
   M5.Lcd.print("Dernier envoi ou relais");
   M5.Lcd.setCursor(12, LIGNE_ENVOI);
@@ -65,7 +64,7 @@ void envoyerBonjour() {
   uint8_t paquet[TAILLE_ENTETE + tailleTexte];
 
   // Seule la source initiale écrit son adresse et attribue le numéro.
-  wino.encodeUi16(GROUPE, paquet);
+  wino.encodeUi16(MULTICAST, paquet);
   paquet[POSITION_TTL] = TTL_INITIAL;
   wino.encodeUi16(ADRESSE_NOEUD, paquet + POSITION_SOURCE);
   paquet[POSITION_SEQUENCE] = prochainNumero++;
@@ -82,12 +81,12 @@ void recevoirMessage() {
   if (!wino.recv(&sourceMac, paquet, &taille) || taille < TAILLE_ENTETE) {
     return;
   }
-  if (wino.decodeUi16(paquet) != GROUPE) {
+  if (wino.decodeUi16(paquet) != MULTICAST) {
     return;
   }
 
   uint8_t ttl = paquet[POSITION_TTL];
-  if (ttl > TTL_MAX) {
+  if (ttl == 0 || ttl > TTL_MAX) {
     Serial.printf("Ignore (TTL=%u)\n", (unsigned)ttl);
     return;
   }
@@ -99,13 +98,19 @@ void recevoirMessage() {
   Serial.println();
   afficherMessage(LIGNE_RECEPTION, paquet, taille);
 
-  if (ADRESSE_NOEUD == ADRESSE_RELAIS && !wino.isBusy()) {
-    // Le relais modifie uniquement le TTL de l'en-tête réseau.
-    paquet[POSITION_TTL] = ttl + 1;
-    wino.send(DIFFUSION_MAC, paquet, taille);
-    Serial.printf("Relais demande (TTL=%u)\n", (unsigned)paquet[POSITION_TTL]);
-    afficherMessage(LIGNE_ENVOI, paquet, taille);
+  // Chaque saut consomme une unité de TTL.
+  paquet[POSITION_TTL] = ttl - 1;
+  if (paquet[POSITION_TTL] == 0) {
+    Serial.println("TTL expire au relais");
+    return;
   }
+  if (wino.isBusy()) {
+    return;
+  }
+
+  wino.send(DIFFUSION_MAC, paquet, taille);
+  Serial.printf("Relais demande (TTL=%u)\n", (unsigned)paquet[POSITION_TTL]);
+  afficherMessage(LIGNE_ENVOI, paquet, taille);
 }
 
 void setup() {
@@ -117,7 +122,7 @@ void setup() {
   wino.init();
   wino.set(NODE_SHORT_ADDRESS, ADRESSE_NOEUD);
   wino.set(NODE_PANID, PAN);
-  // Réglages communs aux deux cartes et au diagnostic RF95.
+  // Réglages communs à tous les nœuds et au diagnostic RF95.
   wino.set(NODE_FREQUENCY, 867700000);
   wino.set(NODE_BANDWIDTH, 125000);
   wino.set(NODE_SPREADING_FACTOR, 7);
