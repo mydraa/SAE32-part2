@@ -13,7 +13,7 @@ Chaque fiche explique ce qui a été ajouté, les points à comprendre et le ré
 | [3 · TTL](docs/etape-3.md) | Limiter la propagation du paquet en comptant les sauts. | [`etape-3`](https://github.com/mydraa/SAE32-part2/tree/etape-3/etape_3) |
 | [4 · Source et séquence](docs/etape-4.md) | Identifier la source initiale et numéroter ses envois. | [`etape-4`](https://github.com/mydraa/SAE32-part2/tree/etape-4/etape_4) |
 | [5 · Dernier doublon](docs/etape-5.md) | Écarter une copie du dernier paquet relayé. | [`etape-5`](https://github.com/mydraa/SAE32-part2/tree/etape-5/etape_5) |
-| [6 · Historique de dix paquets](docs/etape-6.md) | Détecter les doublons parmi les dix derniers relais. | [`etape-6`](https://github.com/mydraa/SAE32-part2/tree/etape-6/etape_6) |
+| [6 · Historique de dix paquets](docs/etape-6.md) | Filtrer les dix derniers couples relayés et utiliser un TTL décroissant. | [`etape-6`](https://github.com/mydraa/SAE32-part2/tree/etape-6/etape_6) |
 
 ## Utiliser le projet
 
