@@ -81,23 +81,6 @@ void envoyerBonjour(uint8_t numero) {
   afficherMessage(LIGNE_ENVOI, paquet, sizeof(paquet));
 }
 
-void confirmerRelais() {
-  if (!relaisEnCours || wino.isBusy()) {
-    return;
-  }
-  relaisEnCours = false;
-
-  // !TODO: Implémentation qui suit trop complexe et on aurait JAMAIS fait de cette manière (constantes pommées qu'on aurait pas vues ni comprises)
-  // Un échec d'émission ne remplace pas le dernier paquet relayé.
-  if (wino.getLastDataConfirmStatus() == MCPS_DATA_CONFIRM_STATUS_SUCCESS) {
-    dernierRelaye = relaisEnAttente;
-    aDejaRelaye = true;
-    Serial.println("Relais confirme");
-  } else {
-    Serial.println("Echec du relais");
-  }
-}
-
 void recevoirMessage() {
   uint8_t paquet[MAX_FRAME_LENGTH];
   uint8_t taille = sizeof(paquet);
@@ -135,13 +118,16 @@ void recevoirMessage() {
 
   uint8_t numero = paquet[POSITION_SEQUENCE];
   if (aDejaRelaye && source == dernierRelaye.source && numero == dernierRelaye.numero) {
-    Serial.println("Doublon ignore par le relais");
+    Serial.println("Doublon ignoré par le relais");
     return;
   }
 
   wino.send(BROADCAST_ADDRESS, paquet, taille);
-  relaisEnAttente = {source, numero};
-  relaisEnCours = true;
+    
+  // Mémoriser le paquet dès que son relais est demandé.
+  dernierRelaye = {source, numero};
+  aDejaRelaye = true;
+  
   Serial.printf("Relais demande (TTL=%u)\n", (unsigned)paquet[POSITION_TTL]);
   afficherMessage(LIGNE_ENVOI, paquet, taille);
 }
@@ -164,7 +150,6 @@ void setup() {
 
 void loop() {
   wino.process();
-  confirmerRelais();
   recevoirMessage();
   if (!wino.isBusy() && Serial.available()) {
     int commande = Serial.read();

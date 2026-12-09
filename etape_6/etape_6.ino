@@ -92,24 +92,17 @@ bool isPacketRouted(const IdentifiantPaquet& id) {
   return false;
 }
 
-void confirmerRelais() {
-  if (!relaisEnCours || wino.isBusy()) {
-    return;
-  }
-  relaisEnCours = false;
+void memoriserRelais(const IdentifiantPaquet& id) {
+  historique[prochaineCase] = id;
+  prochaineCase = (prochaineCase + 1) % TAILLE_HISTORIQUE;
 
-  // Après remplissage, chaque relais confirmé remplace le plus ancien.
-  if (wino.getLastDataConfirmStatus() == MCPS_DATA_CONFIRM_STATUS_SUCCESS) {
-    historique[prochaineCase] = relaisEnAttente;
-    prochaineCase = (prochaineCase + 1) % TAILLE_HISTORIQUE;
-    if (nombreRelaisMemorises < TAILLE_HISTORIQUE) {
-      nombreRelaisMemorises++;
-    }
-    Serial.printf("Relais confirme (historique=%u/%u)\n", (unsigned)nombreRelaisMemorises,
-                  (unsigned)TAILLE_HISTORIQUE);
-  } else {
-    Serial.println("Echec du relais");
+  if (nombreRelaisMemorises < TAILLE_HISTORIQUE) {
+    nombreRelaisMemorises++;
   }
+
+  Serial.printf("Relais memorise (historique=%u/%u)\n",
+                (unsigned)nombreRelaisMemorises,
+                (unsigned)TAILLE_HISTORIQUE);
 }
 
 void recevoirMessage() {
@@ -149,13 +142,13 @@ void recevoirMessage() {
 
   const IdentifiantPaquet id = {source, paquet[POSITION_SEQUENCE]};
   if (isPacketRouted(id)) {
-    Serial.println("Doublon ignore par le relais");
+    Serial.println("Doublon ignoré par le relais");
     return;
   }
 
   wino.send(BROADCAST_ADDRESS, paquet, taille);
-  relaisEnAttente = id;
-  relaisEnCours = true;
+  memoriserRelais(id);
+  
   Serial.printf("Relais demande (TTL=%u)\n", (unsigned)paquet[POSITION_TTL]);
   afficherMessage(LIGNE_ENVOI, paquet, taille);
 }
@@ -178,7 +171,6 @@ void setup() {
 
 void loop() {
   wino.process();
-  confirmerRelais();
   recevoirMessage();
   if (!wino.isBusy() && Serial.available()) {
     int commande = Serial.read();
